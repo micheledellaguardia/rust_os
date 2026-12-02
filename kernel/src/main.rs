@@ -17,6 +17,7 @@ mod power;
 mod process;
 mod serial;
 mod shell;
+mod vfs;
 
 use core::panic::PanicInfo;
 
@@ -42,7 +43,7 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
         framebuffer::init(framebuffer);
     }
 
-    println!("Rust OS v0.1.1");
+    println!("Rust OS v0.1.2");
     println!("=================");
     println!("Booted via bootloader 0.11");
 
@@ -64,6 +65,9 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
 
     memory::init_heap(&mut mapper, &mut frame_allocator).expect("heap initialization failed");
     println!("[ok] Heap initialized ({} KiB).", memory::HEAP_SIZE / 1024);
+
+    vfs::init();
+    println!("[ok] VFS initialized (RamFs mounted at /).");
 
     println!("[pci] Scanning PCI devices...");
     pci::scan_bus(|dev| {

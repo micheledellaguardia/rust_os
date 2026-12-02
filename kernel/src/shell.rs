@@ -77,6 +77,10 @@ fn execute(line: &[u8]) {
             println!("  pci           list discovered PCI devices");
             println!("  netinfo       display network card information");
             println!("  tasks         list scheduled tasks");
+            println!("  ls [path]     list directory contents");
+            println!("  cat <path>    print file contents");
+            println!("  write <p> <t> write text to file");
+            println!("  mkdir <path>  create directory");
             println!("  reboot        restart the machine");
             println!("  shutdown      power off the machine");
         }
@@ -113,6 +117,73 @@ fn execute(line: &[u8]) {
         "tasks" => {
             for task in process::snapshot() {
                 println!("  #{} {:<10} runs={}", task.id, task.name, task.ticks);
+            }
+        }
+        "ls" => {
+            let path = if args.is_empty() { "/" } else { args };
+            match crate::vfs::readdir(path) {
+                Ok(entries) => {
+                    for entry in entries {
+                        let kind = match entry.node_type {
+                            crate::vfs::NodeType::Directory => "dir ",
+                            crate::vfs::NodeType::File => "file",
+                        };
+                        println!("  [{}] {:<16} {} bytes", kind, entry.name, entry.size);
+                    }
+                }
+                Err(e) => println!("ls: error: {:?}", e),
+            }
+        }
+        "cat" => {
+            if args.is_empty() {
+                println!("usage: cat <path>");
+            } else {
+                match crate::vfs::open(args, crate::vfs::OpenFlags::READ) {
+                    Ok(mut file) => {
+                        let mut buf = [0u8; 256];
+                        loop {
+                            match file.read(&mut buf) {
+                                Ok(0) => break,
+                                Ok(n) => {
+                                    let s = core::str::from_utf8(&buf[..n]).unwrap_or("<binary>");
+                                    crate::print!("{s}");
+                                }
+                                Err(e) => {
+                                    println!("\ncat: read error: {:?}", e);
+                                    break;
+                                }
+                            }
+                        }
+                        println!();
+                    }
+                    Err(e) => println!("cat: error: {:?}", e),
+                }
+            }
+        }
+        "write" => {
+            let mut wparts = args.splitn(2, ' ');
+            let path = wparts.next().unwrap_or("");
+            let text = wparts.next().unwrap_or("");
+            if path.is_empty() {
+                println!("usage: write <path> <text>");
+            } else {
+                match crate::vfs::open(path, crate::vfs::OpenFlags::WRITE_CREATE) {
+                    Ok(mut file) => match file.write(text.as_bytes()) {
+                        Ok(n) => println!("wrote {} bytes to {}", n, path),
+                        Err(e) => println!("write: error: {:?}", e),
+                    },
+                    Err(e) => println!("write: error: {:?}", e),
+                }
+            }
+        }
+        "mkdir" => {
+            if args.is_empty() {
+                println!("usage: mkdir <path>");
+            } else {
+                match crate::vfs::mkdir(args) {
+                    Ok(()) => println!("created directory {}", args),
+                    Err(e) => println!("mkdir: error: {:?}", e),
+                }
             }
         }
         "reboot" => {
