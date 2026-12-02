@@ -76,7 +76,7 @@ The kernel is bare-metal x86_64 and BIOS-booted:
 - PL011 UART MMIO driver at `0x3F201000` replacing port-I/O `serial.rs`;
   `config.txt` needs `enable_uart=1` to route GPIO14/15 and stabilise the clock.
 
-**Milestone:** `Rust OS v0.1.2` banner appears over PL011 serial in QEMU `virt`,
+**Milestone:** `Rust OS v0.1.3` banner appears over PL011 serial in QEMU `virt`,
 then in `raspi3b`.
 
 ## Phase 2 — timer and preemptive scheduler

@@ -5,6 +5,8 @@
 
 extern crate alloc;
 
+mod ata;
+mod fat32;
 mod framebuffer;
 mod gdt;
 mod interrupts;
@@ -43,7 +45,7 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
         framebuffer::init(framebuffer);
     }
 
-    println!("Rust OS v0.1.2");
+    println!("Rust OS v0.1.3");
     println!("=================");
     println!("Booted via bootloader 0.11");
 
@@ -68,6 +70,19 @@ fn kernel_main(boot_info: &'static mut BootInfo) -> ! {
 
     vfs::init();
     println!("[ok] VFS initialized (RamFs mounted at /).");
+
+    let slave = ata::AtaDrive::primary_slave();
+    if slave.probe() {
+        match fat32::Fat32Fs::mount(slave) {
+            Ok(fs) => {
+                let _ = vfs::mkdir("/disk");
+                if vfs::mount("/disk", alloc::sync::Arc::new(fs)).is_ok() {
+                    println!("[ok] FAT32 disk mounted at /disk.");
+                }
+            }
+            Err(e) => println!("[ata] Primary slave found, but FAT32 mount failed: {:?}", e),
+        }
+    }
 
     println!("[pci] Scanning PCI devices...");
     pci::scan_bus(|dev| {

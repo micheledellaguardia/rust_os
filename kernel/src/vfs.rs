@@ -169,7 +169,7 @@ pub fn mkdir(path: &str) -> Result<(), VfsError> {
     VFS.lock().mkdir(path)
 }
 
-fn normalize_path(path: &str) -> Result<String, VfsError> {
+pub fn normalize_path(path: &str) -> Result<String, VfsError> {
     if !path.starts_with('/') {
         return Err(VfsError::InvalidPath);
     }

@@ -5,6 +5,7 @@
 //! `print!`/`println!` macros. The task only yields the CPU through `hlt` while
 //! waiting for a key, so the rest of the system keeps running.
 
+use alloc::string::String;
 use alloc::vec::Vec;
 
 use crate::{keyboard, memory, print, println, process};
@@ -15,9 +16,10 @@ pub fn run() -> ! {
     println!("[task] shell: entered");
     println!("Type 'help' for a list of commands.");
 
+    let mut cwd = String::from("/");
     let mut line: Vec<u8> = Vec::new();
     loop {
-        print!("> ");
+        print!("{}> ", cwd);
         line.clear();
 
         loop {
@@ -40,7 +42,7 @@ pub fn run() -> ! {
             }
         }
 
-        execute(&line);
+        execute(&line, &mut cwd);
     }
 }
 
@@ -60,7 +62,18 @@ fn wait_for_key() -> u8 {
     }
 }
 
-fn execute(line: &[u8]) {
+fn resolve_path(cwd: &str, arg: &str) -> String {
+    let raw = if arg.starts_with('/') {
+        String::from(arg)
+    } else if cwd == "/" {
+        alloc::format!("/{}", arg)
+    } else {
+        alloc::format!("{}/{}", cwd, arg)
+    };
+    crate::vfs::normalize_path(&raw).unwrap_or_else(|_| String::from("/"))
+}
+
+fn execute(line: &[u8], cwd: &mut String) {
     let input = core::str::from_utf8(line).unwrap_or("");
     let mut parts = input.splitn(2, ' ');
     let command = parts.next().unwrap_or("");
@@ -81,6 +94,7 @@ fn execute(line: &[u8]) {
             println!("  cat <path>    print file contents");
             println!("  write <p> <t> write text to file");
             println!("  mkdir <path>  create directory");
+            println!("  cd <path>     change directory");
             println!("  reboot        restart the machine");
             println!("  shutdown      power off the machine");
         }
@@ -120,8 +134,12 @@ fn execute(line: &[u8]) {
             }
         }
         "ls" => {
-            let path = if args.is_empty() { "/" } else { args };
-            match crate::vfs::readdir(path) {
+            let path = if args.is_empty() {
+                cwd.clone()
+            } else {
+                resolve_path(cwd, args)
+            };
+            match crate::vfs::readdir(&path) {
                 Ok(entries) => {
                     for entry in entries {
                         let kind = match entry.node_type {
@@ -138,7 +156,8 @@ fn execute(line: &[u8]) {
             if args.is_empty() {
                 println!("usage: cat <path>");
             } else {
-                match crate::vfs::open(args, crate::vfs::OpenFlags::READ) {
+                let path = resolve_path(cwd, args);
+                match crate::vfs::open(&path, crate::vfs::OpenFlags::READ) {
                     Ok(mut file) => {
                         let mut buf = [0u8; 256];
                         loop {
@@ -167,7 +186,8 @@ fn execute(line: &[u8]) {
             if path.is_empty() {
                 println!("usage: write <path> <text>");
             } else {
-                match crate::vfs::open(path, crate::vfs::OpenFlags::WRITE_CREATE) {
+                let path = resolve_path(cwd, path);
+                match crate::vfs::open(&path, crate::vfs::OpenFlags::WRITE_CREATE) {
                     Ok(mut file) => match file.write(text.as_bytes()) {
                         Ok(n) => println!("wrote {} bytes to {}", n, path),
                         Err(e) => println!("write: error: {:?}", e),
@@ -180,10 +200,22 @@ fn execute(line: &[u8]) {
             if args.is_empty() {
                 println!("usage: mkdir <path>");
             } else {
-                match crate::vfs::mkdir(args) {
-                    Ok(()) => println!("created directory {}", args),
+                let path = resolve_path(cwd, args);
+                match crate::vfs::mkdir(&path) {
+                    Ok(()) => println!("created directory {}", path),
                     Err(e) => println!("mkdir: error: {:?}", e),
                 }
+            }
+        }
+        "cd" => {
+            let target = if args.is_empty() {
+                String::from("/")
+            } else {
+                resolve_path(cwd, args)
+            };
+            match crate::vfs::readdir(&target) {
+                Ok(_) => *cwd = target,
+                Err(e) => println!("cd: error: {:?}", e),
             }
         }
         "reboot" => {
