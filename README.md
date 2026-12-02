@@ -27,7 +27,10 @@ built-in HTTP web server.
 - **Intel e1000 NIC Driver**: Gigabit Ethernet driver (`82540EM`) with EEPROM MAC address reading, circular DMA transmit/receive descriptor rings, and MMIO register control.
 - **TCP/IP Network Stack**: Embedded `smoltcp` integration handling Ethernet frames, ARP, IPv4 routing, and TCP state machine.
 - **Minimal HTTP Web Server**: Background kernel task listening on port 80 (forwarded to host `8080`) serving web requests.
-- **Interactive Shell**: Scheduled task supporting `help`, `echo`, `clear`, `info`, `pci`, `netinfo`, and `tasks`.
+- **Virtual File System & Persistence**:
+  - VFS layer (`open`, `read`, `write`, `readdir`, `mkdir`) with an in-memory `RamFs` mounted at `/`.
+  - ATA PIO (LBA28) block device driver and minimal **FAT32** filesystem driver automatically mounted at `/disk` when a Primary Slave IDE disk is attached.
+- **Interactive Shell**: Scheduled task supporting `help`, `echo`, `clear`, `info`, `pci`, `netinfo`, `tasks`, `ls`, `cat`, `write`, `mkdir`, `cd`, `reboot`, and `shutdown`.
 
 ## Architecture
 
@@ -46,6 +49,9 @@ The kernel sources live in `kernel/src/`:
 | `keyboard`    | PS/2 keyboard driver decoding scancodes into an input ring buffer.      |
 | `memory`      | Physical frame allocator, 4 MiB kernel heap, and address translation.   |
 | `process`     | Per-task stacks, naked timer ISR, and preemptive round-robin scheduler. |
+| `vfs.rs`      | Virtual File System traits, mount table, and in-memory `RamFs`.         |
+| `ata.rs`      | Primary IDE ATA PIO (LBA28) 512-byte sector block device driver.        |
+| `fat32.rs`    | Minimal FAT32 filesystem driver (read/write/create/mkdir).              |
 | `shell`       | Interactive command-line shell task.                                    |
 
 ### Multitasking
@@ -68,6 +74,7 @@ do not need to cooperate to yield the CPU.
 ./build.sh                 # compile the kernel and assemble bootable images
 ./run.sh                   # build and boot in QEMU with a graphical window
 ./run.sh -display none     # headless boot, console output directly on the terminal
+./run-with-disk.sh         # boot rust_os.img with a persistent FAT32 disk (disk.img) at /disk
 ```
 
 QEMU is preconfigured with user-mode networking and port forwarding:
@@ -100,6 +107,13 @@ info          - system uptime, memory, and scheduled tasks count
 pci           - list all discovered PCI devices
 netinfo       - display network card MAC address and packet statistics
 tasks         - list scheduled tasks and run counts
+ls [path]     - list directory contents
+cat <path>    - print file contents
+write <p> <t> - write text to a file
+mkdir <path>  - create a directory
+cd <path>     - change current working directory
+reboot        - restart the machine
+shutdown      - power off the machine
 ```
 
 ## Project Layout
@@ -111,6 +125,7 @@ kernel/               the kernel itself
   Cargo.toml          kernel dependencies (x86_64, smoltcp, spin, etc.)
 build.sh              build the kernel and disk image
 run.sh                build and boot in QEMU with port forwarding
+run-with-disk.sh      boot rust_os.img with a persistent FAT32 disk (disk.img)
 rust-toolchain.toml   pinned nightly toolchain
 ```
 
